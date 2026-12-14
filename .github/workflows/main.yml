@@ -12,24 +12,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download project
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project ZIP if needed
+      - name: Prepare project
         run: |
-          if [ ! -f settings.gradle.kts ]; then
-            ZIP=$(find . -maxdepth 2 -name "SkyRocketAndroid_Project.zip" | head -n 1)
+          if [ -f settings.gradle.kts ]; then
+            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> $GITHUB_ENV
+          else
+            ZIP=$(find . -maxdepth 2 -type f -name "*.zip" | head -n 1)
             if [ -z "$ZIP" ]; then
-              echo "Project ZIP or settings.gradle.kts not found"
+              echo "Project ZIP file not found"
               exit 1
             fi
-            mkdir project
-            unzip -q "$ZIP" -d project
-            SETTINGS=$(find project -name settings.gradle.kts | head -n 1)
-            cd "$(dirname "$SETTINGS")"
-            echo "PROJECT_DIR=$PWD" >> "$GITHUB_ENV"
-          else
-            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+            mkdir extracted
+            unzip -q "$ZIP" -d extracted
+            SETTINGS=$(find extracted -name settings.gradle.kts | head -n 1)
+            if [ -z "$SETTINGS" ]; then
+              echo "settings.gradle.kts not found"
+              exit 1
+            fi
+            echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> $GITHUB_ENV
           fi
 
       - name: Set up Java
@@ -38,20 +41,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        with:
+          gradle-version: '8.9'
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Sky-Rocket-APK
           path: '**/build/outputs/apk/debug/*.apk'
-          
