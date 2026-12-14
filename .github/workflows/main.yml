@@ -4,8 +4,7 @@ name: Build Sky Rocket APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build:
@@ -15,25 +14,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare project
+      - name: Find Android project
         run: |
-          if [ -f settings.gradle.kts ]; then
-            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> $GITHUB_ENV
+          if [ -f app/build.gradle.kts ]; then
+            PROJECT="$GITHUB_WORKSPACE"
           else
-            ZIP=$(find . -maxdepth 2 -type f -name "*.zip" | head -n 1)
+            ZIP=$(find . -type f -name "SkyRocketAndroid_Project.zip" | head -n 1)
             if [ -z "$ZIP" ]; then
-              echo "Project ZIP file not found"
+              ZIP=$(find . -type f -name "*.zip" | head -n 1)
+            fi
+            if [ -z "$ZIP" ]; then
+              echo "Project ZIP not found"
               exit 1
             fi
             mkdir extracted
             unzip -q "$ZIP" -d extracted
-            SETTINGS=$(find extracted -name settings.gradle.kts | head -n 1)
+            SETTINGS=$(find extracted -type f -path "*/app/build.gradle.kts" | head -n 1)
             if [ -z "$SETTINGS" ]; then
-              echo "settings.gradle.kts not found"
+              echo "App module not found in ZIP"
               exit 1
             fi
-            echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> $GITHUB_ENV
+            PROJECT=$(dirname "$(dirname "$SETTINGS")")
           fi
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+          echo "Project folder: $PROJECT"
+          ls -la "$PROJECT"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -43,8 +48,8 @@ jobs:
 
       - name: Set Android SDK
         run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -61,3 +66,4 @@ jobs:
         with:
           name: Sky-Rocket-APK
           path: '**/build/outputs/apk/debug/*.apk'
+          
